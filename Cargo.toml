@@ -86,3 +86,23 @@ manyhow = { version = "0.14.0", features = ["darling"] }
 proc-macro2 = "1.0.107"
 quote = "1.0.47"
 syn = { version = "3.0", features = ["full"] }
+
+# Canopa: the iced fork adds window actions that iced_exwlshell answers.
+# Every iced crate in the lockfile comes from the same fork commit, so there
+# is a single copy of each iced type; winit matches the iced fork's own pin.
+[patch.crates-io]
+iced = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_beacon = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_core = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_debug = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_devtools = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_futures = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_graphics = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_program = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_renderer = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_runtime = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_tiny_skia = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_wgpu = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_widget = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+iced_winit = { git = "https://github.com/kevinard/iced", rev = "7637f143d8e4ce8034333693eacdc64a59ee8389" }
+winit = { git = "https://github.com/kevinard/winit", rev = "35125e8b470afafcb2b6d1b0033f154af5e310ca" }

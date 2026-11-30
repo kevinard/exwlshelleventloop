@@ -1826,6 +1826,22 @@ pub(crate) fn run_action<P, C, E: Executor>(
                     f(unit);
                 }
             }
+            // Canopa's iced fork adds these for ordinary toplevel windows. Layer surfaces
+            // cannot serve them, so answer None instead of dropping the sender, which would
+            // leave the awaiting task without a message.
+            WindowAction::InhibitKeyboardShortcuts(_, channel) => {
+                let _ = channel.send(None);
+            }
+            WindowAction::EnableDragDrop(_, channel) => {
+                let _ = channel.send(None);
+            }
+            WindowAction::OpenTransient(_, _, _, channel)
+            | WindowAction::OpenDialog(_, _, _, _, _, channel) => {
+                let _ = channel.send(None);
+            }
+            WindowAction::RequestActivationToken(_, channel) => {
+                let _ = channel.send(None);
+            }
             _ => {}
         },
         Action::System(action) => match action {
