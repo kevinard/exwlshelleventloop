@@ -1394,6 +1394,9 @@ pub struct ExWlGlobalShellState<T = ()> {
     finger_locations: HashMap<i32, (f64, f64)>,
     enter_serial: Option<u32>,
     popup_grab_serial: Option<u32>,
+    /// Serial of the latest button, touch or key event, with the surface that received it.
+    /// Activation tokens carry it only for that surface.
+    last_input: Option<(u32, id::Id)>,
 
     start_mode: StartMode,
     init_finished: bool,
@@ -1516,6 +1519,9 @@ impl<T: 'static> ExWlGlobalShellState<T> {
         self.popup_grab_serial.take()
     }
 
+    /// Mint a token for surface `id`. It carries the serial of the latest user input only when
+    /// that input reached this surface, so the compositor can tell whether the request follows
+    /// a real interaction with it.
     pub fn request_activation_token(&self, id: id::Id, sink: ActivationTokenSink) {
         let Some(state) = self.shell_state(id) else {
             log::error!("surface: {id:?} does not exist");
@@ -1533,7 +1539,8 @@ impl<T: 'static> ExWlGlobalShellState<T> {
             (sink, activation.clone(), surface.clone(), id),
         );
         if let Some(seat) = &self.seat_back
-            && let Some(serial) = self.popup_grab_serial.or(self.enter_serial)
+            && let Some((serial, input_id)) = self.last_input
+            && input_id == id
         {
             token.set_serial(serial, seat);
         }
@@ -2154,6 +2161,7 @@ impl<T: 'static> ExWlGlobalShellState<T> {
                 finger_locations: HashMap::new(),
                 enter_serial: None,
                 popup_grab_serial: None,
+                last_input: None,
 
                 init_finished: false,
 

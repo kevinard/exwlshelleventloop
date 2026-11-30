@@ -345,6 +345,7 @@ impl<T> Dispatch<wl_keyboard::WlKeyboard, ()> for ExWlGlobalShellState<T> {
                 }
             }
             wl_keyboard::Event::Key {
+                serial,
                 state: keystate,
                 key,
                 ..
@@ -352,6 +353,7 @@ impl<T> Dispatch<wl_keyboard::WlKeyboard, ()> for ExWlGlobalShellState<T> {
                 let Some(surface_id) = state.keyboard_focus_id() else {
                     return;
                 };
+                state.last_input = Some((serial, surface_id));
                 let pressed_state = match keystate {
                     WEnum::Value(KeyState::Pressed) => ElementState::Pressed,
                     WEnum::Value(KeyState::Released) => ElementState::Released,
@@ -514,6 +516,7 @@ impl<T> Dispatch<wl_touch::WlTouch, ()> for ExWlGlobalShellState<T> {
                 let Some(surface_id) = state.get_id_from_surface(&surface) else {
                     return;
                 };
+                state.last_input = Some((serial, surface_id));
                 state
                     .active_surfaces
                     .insert(Some(id), (surface.clone(), Some(surface_id)));
@@ -558,6 +561,7 @@ impl<T> Dispatch<wl_touch::WlTouch, ()> for ExWlGlobalShellState<T> {
                     log::warn!("finger[{id}] hasn't been down.");
                     return;
                 };
+                state.last_input = Some((serial, surface_id));
                 let (x, y) = state.finger_locations.remove(&id).unwrap_or_default();
                 state.messages.push(QueuedMessage::Targeted(
                     surface_id,
@@ -633,6 +637,7 @@ impl<T> Dispatch<wl_pointer::WlPointer, ()> for ExWlGlobalShellState<T> {
                 }
 
                 if let Some(id) = state.get_shell_id_from_pointer(pointer) {
+                    state.last_input = Some((serial, id));
                     state.pointer_frame(pointer).push(
                         id,
                         DispatchMessage::MouseButton {

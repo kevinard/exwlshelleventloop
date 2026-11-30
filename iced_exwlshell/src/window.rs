@@ -1091,11 +1091,10 @@ where
                 ref_mut_exwlshell_window!(ev, iced_id, exshell_id, layer_shell_window);
                 exshell_window.set_keyboard_interactivity(keyboard_interactivity);
             }
-            ExWlShellCustomAction::RequestActivationToken(sink) => {
-                if let Some(id) = exshell_id {
-                    ev.request_activation_token(id, sink);
-                }
-            }
+            ExWlShellCustomAction::RequestActivationToken(sink) => match exshell_id {
+                Some(id) => ev.request_activation_token(id, sink),
+                None => sink.deliver(exwlshellev::XdgActivationTokenV1State::NoSurface),
+            },
             ExWlShellCustomAction::SetIdleInhibition { enabled, sink } => {
                 sink.deliver(exshell_id.is_some_and(|id| ev.set_idle_inhibition(id, enabled)));
             }
