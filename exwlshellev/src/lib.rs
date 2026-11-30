@@ -249,6 +249,9 @@ use wayland_protocols::ext::background_effect::v1::client::{
     ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
 };
 
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
+};
 use wayland_protocols::wp::text_input::zv3::client::{
     zwp_text_input_manager_v3::ZwpTextInputManagerV3,
     zwp_text_input_v3::{self, ContentHint, ContentPurpose, ZwpTextInputV3},
@@ -530,6 +533,7 @@ impl<T> ExWlShellStateBuilder<T> {
                 foreign_parent: None,
                 export: None,
                 effect: None,
+                idle_inhibitor: None,
                 // Unknown why it is 120
                 scale: 120,
                 request_flag: Default::default(),
@@ -650,6 +654,8 @@ pub struct ExWlShellState<T> {
     /// soon as an enter offers a real one, so a move cannot pin the old one.
     pending_leave: Option<WlOutput>,
     effect: Option<ExtBackgroundEffectSurfaceV1>,
+    /// Keeps the session from going idle while this surface is visible.
+    idle_inhibitor: Option<ZwpIdleInhibitorV1>,
     binding: Option<T>,
     /// True after the compositor sends the initial configure for this shell role.
     configured: bool,
@@ -690,6 +696,9 @@ impl<T> Drop for ExWlShellState<T> {
         }
         if let Some(export) = self.export.take() {
             export.destroy();
+        }
+        if let Some(inhibitor) = self.idle_inhibitor.take() {
+            inhibitor.destroy();
         }
         self.shell.destroy();
 
@@ -1398,6 +1407,7 @@ pub struct ExWlGlobalShellState<T = ()> {
     xdg_decoration_manager: Option<ZxdgDecorationManagerV1>,
 
     xdg_activation: Option<XdgActivationV1>,
+    idle_inhibit_manager: Option<ZwpIdleInhibitManagerV1>,
 
     xdg_importer: Option<ZxdgImporterV2>,
     xdg_exporter: Option<ZxdgExporterV2>,
@@ -1529,6 +1539,28 @@ impl<T: 'static> ExWlGlobalShellState<T> {
         }
         token.set_surface(surface);
         token.commit();
+    }
+
+    /// Inhibit idle behaviour (screen blanking, locking) while surface `id` is visible, or lift
+    /// the inhibition. Repeated requests keep a single inhibitor, which is destroyed with the
+    /// surface. Returns `false` when the surface does not exist or the compositor lacks
+    /// `zwp_idle_inhibit_manager_v1`.
+    pub fn set_idle_inhibition(&mut self, id: id::Id, enabled: bool) -> bool {
+        let Some(manager) = self.idle_inhibit_manager.clone() else {
+            return false;
+        };
+        let Some(unit) = self.shell_state_mut(id) else {
+            return false;
+        };
+        if !enabled {
+            if let Some(inhibitor) = unit.idle_inhibitor.take() {
+                inhibitor.destroy();
+            }
+        } else if unit.idle_inhibitor.is_none() {
+            unit.idle_inhibitor =
+                Some(manager.create_inhibitor(&unit.window.wl_surface, &unit.qh, ()));
+        }
+        true
     }
 
     /// Import a foreign toplevel as the parent of xdg window `id`. `None` to clear parent.
@@ -2033,6 +2065,9 @@ impl<T: 'static> ExWlGlobalShellState<T> {
             .bind::<ZxdgDecorationManagerV1, _, _>(&qh, 1..=1, ())
             .ok();
         let xdg_activation = globals.bind::<XdgActivationV1, _, _>(&qh, 1..=1, ()).ok();
+        let idle_inhibit_manager = globals
+            .bind::<ZwpIdleInhibitManagerV1, _, _>(&qh, 1..=1, ())
+            .ok();
         let xdg_importer = globals.bind::<ZxdgImporterV2, _, _>(&qh, 1..=1, ()).ok();
         let xdg_exporter = globals.bind::<ZxdgExporterV2, _, _>(&qh, 1..=1, ()).ok();
 
@@ -2131,6 +2166,7 @@ impl<T: 'static> ExWlGlobalShellState<T> {
 
                 xdg_decoration_manager,
                 xdg_activation,
+                idle_inhibit_manager,
                 xdg_importer,
                 xdg_exporter,
 
@@ -3684,6 +3720,8 @@ delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore ZwpPointerGesturesV1);
 delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore ZxdgDecorationManagerV1);
 delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore ZxdgToplevelDecorationV1);
 delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore XdgActivationV1);
+delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore ZwpIdleInhibitManagerV1);
+delegate_noop!(@<T> ExWlGlobalShellState<T>: ignore ZwpIdleInhibitorV1);
 
 impl<T> Dispatch<XdgActivationTokenV1, (ActivationTokenSink, XdgActivationV1, WlSurface, id::Id)>
     for ExWlGlobalShellState<T>
