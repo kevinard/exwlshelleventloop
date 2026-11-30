@@ -1096,6 +1096,9 @@ where
                     ev.request_activation_token(id, sink);
                 }
             }
+            ExWlShellCustomAction::SetIdleInhibition { enabled, sink } => {
+                sink.deliver(exshell_id.is_some_and(|id| ev.set_idle_inhibition(id, enabled)));
+            }
             ExWlShellCustomAction::SetForeignParent(parent) => {
                 if let Some(id) = exshell_id {
                     ev.set_foreign_parent(id, parent);
@@ -1600,6 +1603,7 @@ fn abandon_action(action: ExWlShellCustomAction, export: ForeignHandleState) {
         ExWlShellCustomAction::RequestActivationToken(sink) => {
             sink.deliver(exwlshellev::XdgActivationTokenV1State::NoSurface)
         }
+        ExWlShellCustomAction::SetIdleInhibition { sink, .. } => sink.deliver(false),
         _ => {}
     }
 }
@@ -1858,5 +1862,31 @@ pub(crate) fn run_action<P, C, E: Executor>(
             }
             ev.request_refresh_all(RefreshRequest::NextFrame);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::actions::IdleInhibitionSink;
+    use std::sync::Mutex;
+
+    /// A request for a window that retired before it ran must still be answered, or the task
+    /// awaiting it never finishes.
+    #[test]
+    fn abandoned_idle_inhibition_reports_not_applied() {
+        let delivered = Arc::new(Mutex::new(None));
+        let sink = IdleInhibitionSink::callback({
+            let delivered = delivered.clone();
+            move |applied| *delivered.lock().unwrap() = Some(applied)
+        });
+        abandon_action(
+            ExWlShellCustomAction::SetIdleInhibition {
+                enabled: true,
+                sink,
+            },
+            ForeignHandleState::Cancelled,
+        );
+        assert_eq!(*delivered.lock().unwrap(), Some(false));
     }
 }

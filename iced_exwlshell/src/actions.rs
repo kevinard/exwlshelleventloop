@@ -284,6 +284,39 @@ impl RegionActionCB {
     }
 }
 
+/// Receives whether an idle inhibition request was applied: `false` when the surface is gone or
+/// the compositor lacks `zwp_idle_inhibit_manager_v1`.
+#[derive(Clone)]
+pub struct IdleInhibitionSink(Option<Arc<dyn Fn(bool) + Send + Sync>>);
+
+impl IdleInhibitionSink {
+    /// Ignore the result.
+    pub fn none() -> Self {
+        Self(None)
+    }
+
+    /// Call `deliver` with the result.
+    pub fn callback<F>(deliver: F) -> Self
+    where
+        F: Fn(bool) + Send + Sync + 'static,
+    {
+        Self(Some(Arc::new(deliver)))
+    }
+
+    /// Deliver a result to the callback, if one is set.
+    pub fn deliver(&self, applied: bool) {
+        if let Some(sink) = &self.0 {
+            sink(applied);
+        }
+    }
+}
+
+impl std::fmt::Debug for IdleInhibitionSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("IdleInhibitionSink")
+    }
+}
+
 /// NOTE: DO NOT USE THIS ENUM DIERCTLY
 /// use macro to_layer_message
 #[derive(Debug, Clone)]
@@ -311,6 +344,12 @@ pub enum ExWlShellCustomAction {
     /// the token is only useful once passed to the client that should be
     /// focused.
     RequestActivationToken(ActivationTokenSink),
+    /// Inhibit idle behaviour while the addressed surface is visible, or lift the inhibition.
+    /// The surface owns its inhibitor, so it ends when the surface is removed.
+    SetIdleInhibition {
+        enabled: bool,
+        sink: IdleInhibitionSink,
+    },
     NewPopUp {
         settings: IcedNewPopupSettings,
         id: IcedId,
