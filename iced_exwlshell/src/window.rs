@@ -1685,6 +1685,20 @@ pub(crate) fn run_action<P, C, E: Executor>(
             }
         }
         Action::Window(action) => match action {
+            // iced's shell Notifier sends these when background work (an image or SVG decoded
+            // after the first frame) changes what a surface shows. Without a refresh, an idle
+            // surface keeps its stale frame until an unrelated event.
+            WindowAction::RedrawAll => {
+                ev.request_refresh_all(RefreshRequest::NextFrame);
+            }
+            WindowAction::RelayoutAll => {
+                for (id, window) in window_manager.iter_mut() {
+                    if let Some(ui) = user_interfaces.ui_mut(&id) {
+                        ui.relayout(window.state.viewport().logical_size(), &mut window.renderer);
+                    }
+                }
+                ev.request_refresh_all(RefreshRequest::NextFrame);
+            }
             WindowAction::Close(id) => {
                 waiting_layer_shell_actions.push((Some(id), ExWlShellCustomAction::RemoveWindow));
             }
