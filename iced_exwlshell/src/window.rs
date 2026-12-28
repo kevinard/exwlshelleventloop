@@ -1468,7 +1468,7 @@ where
                     match input_method {
                         iced_core::InputMethod::Disabled => {
                             if ime_flags.contains(ImeState::Disabled) {
-                                ev.set_ime_allowed(false);
+                                ev.set_ime_allowed(false, window.id);
                             }
                         }
                         iced_core::InputMethod::Enabled {
@@ -1476,12 +1476,8 @@ where
                             preedit: _,
                             cursor,
                         } => {
-                            if ime_flags.contains(ImeState::Allowed) {
-                                ev.set_ime_allowed(true);
-                            }
-
                             if ime_flags.contains(ImeState::Update) {
-                                ev.set_ime_purpose(conversion::ime_purpose(purpose));
+                                ev.set_ime_purpose(conversion::ime_purpose(purpose), window.id);
                                 ev.set_ime_cursor_area(
                                     exwlshellev::dpi::LogicalPosition::new(cursor.x, cursor.y),
                                     exwlshellev::dpi::LogicalSize {
@@ -1490,6 +1486,12 @@ where
                                     },
                                     window.id,
                                 );
+                            }
+
+                            // Last, so the input method never sees a password
+                            // field as ordinary text first.
+                            if ime_flags.contains(ImeState::Allowed) {
+                                ev.set_ime_allowed(true, window.id);
                             }
                         }
                     }

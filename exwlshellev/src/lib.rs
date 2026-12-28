@@ -151,6 +151,7 @@ pub mod dpi;
 mod events;
 pub mod foreign;
 pub use foreign::{ForeignHandleSink, ForeignHandleState, ForeignToplevelHandle};
+mod ime;
 mod input_panel;
 mod layershell;
 mod popup;
@@ -1392,8 +1393,7 @@ pub struct ExWlGlobalShellState<T = ()> {
 
     text_input_manager: Option<ZwpTextInputManagerV3>,
     pointer_gestures: Option<ZwpPointerGesturesV1>,
-    text_input: Option<ZwpTextInputV3>,
-    text_inputs: Vec<ZwpTextInputV3>,
+    ime: ime::Ime<ZwpTextInputV3, id::Id>,
 
     xdg_decoration_manager: Option<ZxdgDecorationManagerV1>,
 
@@ -1401,9 +1401,6 @@ pub struct ExWlGlobalShellState<T = ()> {
 
     xdg_importer: Option<ZxdgImporterV2>,
     xdg_exporter: Option<ZxdgExporterV2>,
-
-    ime_purpose: ImePurpose,
-    ime_allowed: bool,
 
     lock: LockLifecycle,
 }
@@ -1644,6 +1641,7 @@ impl<T: 'static> ExWlGlobalShellState<T> {
             self.keyboard_focus = None;
         }
         self.shells.remove(index);
+        self.ime.forget(id);
         Some(())
     }
 
@@ -1826,32 +1824,23 @@ impl<T> ExWlGlobalShellState<T> {
         self.start_mode.is_with_target()
     }
 
-    pub fn ime_allowed(&self) -> bool {
-        self.ime_allowed
+    /// Whether the surface `id` asked for the input method.
+    pub fn ime_allowed(&self, id: id::Id) -> bool {
+        self.ime.allowed(id)
     }
 
-    pub fn set_ime_allowed(&mut self, ime_allowed: bool) {
-        self.ime_allowed = ime_allowed;
-        for text_input in &self.text_inputs {
-            if ime_allowed {
-                text_input.enable();
-                text_input.set_content_type_by_purpose(self.ime_purpose);
-            } else {
-                text_input.disable();
-            }
-            text_input.commit();
-        }
+    /// Turn the input method on or off for the surface `id`, while it has keyboard focus.
+    pub fn set_ime_allowed(&mut self, ime_allowed: bool, id: id::Id) {
+        self.ime.set_allowed(id, ime_allowed);
     }
 
+    /// Say where the text cursor of the surface `id` is, for the input method's popup.
     pub fn set_ime_cursor_area<P: Into<dpi::Position>, S: Into<dpi::Size>>(
-        &self,
+        &mut self,
         position: P,
         size: S,
         id: id::Id,
     ) {
-        if !self.ime_allowed() {
-            return;
-        }
         let position: dpi::Position = position.into();
         let size: dpi::Size = size.into();
         let Some(shell) = self.shell_state(id) else {
@@ -1860,38 +1849,18 @@ impl<T> ExWlGlobalShellState<T> {
         let scale_factor = shell.scale_float();
         let position: dpi::LogicalPosition<u32> = position.to_logical(scale_factor);
         let size: dpi::LogicalSize<u32> = size.to_logical(scale_factor);
-        let (x, y) = (position.x as i32, position.y as i32);
-        let (width, height) = (size.width as i32, size.height as i32);
-        for text_input in self.text_inputs.iter() {
-            text_input.set_cursor_rectangle(x, y, width, height);
-            text_input.commit();
-        }
+        let area = (
+            position.x as i32,
+            position.y as i32,
+            size.width as i32,
+            size.height as i32,
+        );
+        self.ime.set_cursor_area(id, area);
     }
 
-    pub fn set_ime_purpose(&mut self, purpose: ImePurpose) {
-        self.ime_purpose = purpose;
-        self.text_input.iter().for_each(|text_input| {
-            text_input.set_content_type_by_purpose(purpose);
-            text_input.commit();
-        });
-    }
-
-    #[inline]
-    pub fn text_input_entered(&mut self, text_input: &ZwpTextInputV3) {
-        if !self.text_inputs.iter().any(|t| t == text_input) {
-            self.text_inputs.push(text_input.clone());
-        }
-    }
-
-    #[inline]
-    pub fn text_input_left(&mut self, text_input: &ZwpTextInputV3) {
-        if let Some(position) = self.text_inputs.iter().position(|t| t == text_input) {
-            self.text_inputs.remove(position);
-        }
-    }
-
-    fn ime_purpose(&self) -> ImePurpose {
-        self.ime_purpose
+    /// Say what kind of text the surface `id` takes.
+    pub fn set_ime_purpose(&mut self, purpose: ImePurpose, id: id::Id) {
+        self.ime.set_purpose(id, purpose);
     }
 }
 
@@ -2124,10 +2093,7 @@ impl<T: 'static> ExWlGlobalShellState<T> {
 
                 text_input_manager,
                 pointer_gestures,
-                text_input: None,
-                text_inputs: Vec::new(),
-                ime_purpose: ImePurpose::Normal,
-                ime_allowed: false,
+                ime: ime::Ime::default(),
 
                 xdg_decoration_manager,
                 xdg_activation,
@@ -2682,26 +2648,21 @@ impl<T> Dispatch<zwp_text_input_v3::ZwpTextInputV3, TextInputData> for ExWlGloba
                 };
                 text_input_data.surface = Some(surface);
 
-                if state.ime_allowed() {
-                    text_input.enable();
-                    text_input.set_content_type_by_purpose(state.ime_purpose());
-                    text_input.commit();
+                if state.ime.enter(text_input, id) {
                     state.messages.push(QueuedMessage::Targeted(
                         id,
                         DispatchMessage::Ime(events::Ime::Enabled),
                     ));
                 }
-                state.text_input_entered(text_input);
             }
             Event::Leave { surface } => {
                 text_input_data.surface = None;
 
-                text_input.disable();
-                text_input.commit();
+                // Also for a surface that is already closed.
+                state.ime.leave(text_input);
                 let Some(id) = state.get_id_from_surface(&surface) else {
                     return;
                 };
-                state.text_input_left(text_input);
                 state.messages.push(QueuedMessage::Targeted(
                     id,
                     DispatchMessage::Ime(events::Ime::Disabled),
