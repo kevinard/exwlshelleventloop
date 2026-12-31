@@ -35,6 +35,11 @@ pub struct ExWlSettings {
     /// Defaults to `true`. Useful for daemons that show surfaces rarely.
     pub keep_compositor_alive: bool,
 
+    /// The renderer to draw with, such as `"tiny-skia"`, named as in the
+    /// `ICED_BACKEND` environment variable. The variable wins when it is set,
+    /// so a user can still choose. Defaults to `None`: Iced's own choice.
+    pub renderer_backend: Option<&'static str>,
+
     /// Report touchpad gestures and scroll details to widgets; see [`crate::gesture`].
     /// Defaults to `false`.
     pub gestures: bool,
@@ -48,6 +53,7 @@ impl Default for ExWlSettings {
             shell_broadcast: shell::channel().0,
             layer_settings: LayerShellSettings::default(),
             keep_compositor_alive: true,
+            renderer_backend: None,
             gestures: false,
         }
     }

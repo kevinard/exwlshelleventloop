@@ -240,6 +240,7 @@ where
         system_theme,
         proxy_back,
         wl_settings.keep_compositor_alive,
+        wl_settings.renderer_backend,
         wl_settings.gestures,
         redraw_policy,
     )
@@ -423,6 +424,7 @@ where
     proxy: IcedProxy<Action<P::Message>>,
     time: Instant,
     keep_compositor_alive: bool,
+    renderer_backend: Option<&'static str>,
     gestures: bool,
     redraw_policy: Policy<P::Message>,
 }
@@ -446,6 +448,7 @@ where
         system_theme: iced_core::theme::Mode,
         proxy: IcedProxy<Action<P::Message>>,
         keep_compositor_alive: bool,
+        renderer_backend: Option<&'static str>,
         gestures: bool,
         redraw_policy: Policy<P::Message>,
     ) -> Self {
@@ -457,6 +460,7 @@ where
             system_theme,
             fonts,
             keep_compositor_alive,
+            renderer_backend,
             gestures,
             compositor: Default::default(),
             window_manager: WindowManager::new(),
@@ -488,7 +492,17 @@ where
     /// before the first frame can render. Copies iced_winit logic.
     fn create_compositor(&mut self, window: WindowWrapper, display: DisplayWrapper) {
         let shell = Shell::new(self.proxy.clone());
-        let compositor_future = C::new(self.compositor_settings, display, window.clone(), shell);
+        // The environment is read inside `with_backend` when no name is given.
+        let backend = self
+            .renderer_backend
+            .filter(|_| std::env::var_os("ICED_BACKEND").is_none());
+        let compositor_future = C::with_backend(
+            self.compositor_settings,
+            display,
+            window.clone(),
+            shell,
+            backend,
+        );
         let mut new_compositor =
             futures::executor::block_on(compositor_future).expect("Cannot create compositor");
         for font in self.fonts.clone() {
